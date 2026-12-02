@@ -16,7 +16,10 @@ import android.provider.Settings
 import android.service.notification.NotificationListenerService
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -47,6 +50,15 @@ import kotlinx.coroutines.delay
 class PlayerActivity : ComponentActivity() {
 
     private val refresh = mutableIntStateOf(0)
+
+    // System photo picker: no storage permission needed, the user hands over just this one picture.
+    private val pickImage = registerForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+        if (uri != null) Thread {
+            val ok = IdleImage.save(this, uri)
+            Player.log(if (ok) "image de fond enregistrée" else "image illisible")
+            runOnUiThread { refresh.intValue++ }
+        }.start()
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -87,6 +99,14 @@ class PlayerActivity : ComponentActivity() {
                     open(Intent(WallpaperManager.ACTION_CHANGE_LIVE_WALLPAPER).putExtra(
                         WallpaperManager.EXTRA_LIVE_WALLPAPER_COMPONENT,
                         ComponentName(this@PlayerActivity, VinylWallpaper::class.java)))
+                }
+
+                Spacer(Modifier.height(8.dp))
+                Text("Quand rien ne joue", color = Color.White, fontSize = 18.sp)
+                val useImage = IdleImage.enabled(this@PlayerActivity)
+                Choice("Écran Vinyle (par défaut)", !useImage, null) { IdleImage.set(this@PlayerActivity, false); refresh.intValue++ }
+                Choice("Mon image", useImage, if (useImage) "Changer" else "Choisir") {
+                    pickImage.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
                 }
 
                 Spacer(Modifier.height(8.dp))
@@ -139,5 +159,16 @@ private fun Step(label: String, ok: Boolean, button: String?, always: Boolean = 
         Spacer(Modifier.width(12.dp))
         Text(label, color = Color.White, fontSize = 15.sp, modifier = Modifier.weight(1f))
         if ((!ok || always) && button != null) Button(onClick = onFix) { Text(button) }
+    }
+}
+
+/** One option of a pick-one list: tap the row to select it; the button (if any) picks the picture. */
+@Composable
+private fun Choice(label: String, selected: Boolean, button: String?, onSelect: () -> Unit) {
+    Row(Modifier.fillMaxWidth().clickable(onClick = onSelect), verticalAlignment = Alignment.CenterVertically) {
+        Text(if (selected) "●" else "○", color = if (selected) Color(0xFF1DB954) else Color.White.copy(alpha = 0.5f), fontSize = 22.sp)
+        Spacer(Modifier.width(12.dp))
+        Text(label, color = Color.White, fontSize = 15.sp, modifier = Modifier.weight(1f))
+        if (button != null) Button(onClick = onSelect) { Text(button) }
     }
 }

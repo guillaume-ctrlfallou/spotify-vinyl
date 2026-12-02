@@ -34,6 +34,14 @@ class VinylWallpaper : WallpaperService() {
         private val shader = RuntimeShader(MILKDROP)
         private val bg = Paint().apply { shader = this@VinylEngine.shader }
         private val bmpPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+        private val idlePaint = Paint(Paint.FILTER_BITMAP_FLAG)
+        private val dst = android.graphics.RectF()
+        private var idle: Bitmap? = null
+        // kept as a field: SharedPreferences only holds listeners weakly
+        private val prefsListener = android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, _ ->
+            idle = if (IdleImage.enabled(this@VinylWallpaper)) IdleImage.load(this@VinylWallpaper) else null
+            if (visible) kick()
+        }
         private val fill = Paint(Paint.ANTI_ALIAS_FLAG)
         private val shine = Paint(Paint.ANTI_ALIAS_FLAG)
         private val clip = Path()
@@ -85,10 +93,13 @@ class VinylWallpaper : WallpaperService() {
                 scaled = true
             }
             scope.launch { Player.state.collect { if (visible) kick() } }
+            IdleImage.prefs(this@VinylWallpaper).registerOnSharedPreferenceChangeListener(prefsListener)
+            prefsListener.onSharedPreferenceChanged(null, null)
         }
 
         override fun onDestroy() {
             scope.cancel()
+            IdleImage.prefs(this@VinylWallpaper).unregisterOnSharedPreferenceChangeListener(prefsListener)
             choreographer.removeFrameCallback(frame)
         }
 
@@ -163,6 +174,17 @@ class VinylWallpaper : WallpaperService() {
                     c.clipOutPath(clip); c.drawPaint(bg); c.restore()
                     drawRecord(c)
                 } else c.drawPaint(bg)
+                // Own picture when nothing plays: fades in as the record stops, out when music starts.
+                idle?.let { img ->
+                    val a = ((1f - playAmount) * 255).toInt()
+                    if (a > 0) {
+                        val k = maxOf(w / img.width, h / img.height) // fill the screen, crop the overflow
+                        dst.set(0f, 0f, img.width * k, img.height * k)
+                        dst.offset((w - dst.width()) / 2, (h - dst.height()) / 2)
+                        idlePaint.alpha = a
+                        c.drawBitmap(img, null, dst, idlePaint)
+                    }
+                }
             } finally {
                 holder.unlockCanvasAndPost(c)
             }
