@@ -50,13 +50,14 @@ import kotlinx.coroutines.delay
 class PlayerActivity : ComponentActivity() {
 
     private val refresh = mutableIntStateOf(0)
+    private val editing = androidx.compose.runtime.mutableStateOf(false)
 
     // System photo picker: no storage permission needed, the user hands over just this one picture.
     private val pickImage = registerForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
         if (uri != null) Thread {
             val ok = IdleImage.save(this, uri)
             Player.log(if (ok) "image de fond enregistrée" else "image illisible")
-            runOnUiThread { refresh.intValue++ }
+            runOnUiThread { refresh.intValue++; if (ok) editing.value = true }
         }.start()
     }
 
@@ -67,6 +68,7 @@ class PlayerActivity : ComponentActivity() {
             // Re-read statuses every second (Spotify starting, settings changed…).
             LaunchedEffect(Unit) { while (true) { delay(1000); refresh.intValue++ } }
             refresh.intValue
+            if (editing.value) { ImageEditor { editing.value = false }; return@setContent }
             val events by Player.events.collectAsState()
             val session = Player.state.collectAsState().value.hasSession
             Column(
@@ -108,6 +110,7 @@ class PlayerActivity : ComponentActivity() {
                 Choice("Mon image", useImage, if (useImage) "Changer" else "Choisir") {
                     pickImage.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
                 }
+                if (useImage) Button(onClick = { editing.value = true }, modifier = Modifier.fillMaxWidth()) { Text("Recadrer / zoomer l'image") }
 
                 Spacer(Modifier.height(8.dp))
                 Button(onClick = {

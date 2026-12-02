@@ -37,9 +37,11 @@ class VinylWallpaper : WallpaperService() {
         private val idlePaint = Paint(Paint.FILTER_BITMAP_FLAG)
         private val dst = android.graphics.RectF()
         private var idle: Bitmap? = null
+        private var crop = IdleImage.Crop()
         // kept as a field: SharedPreferences only holds listeners weakly
         private val prefsListener = android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, _ ->
             idle = if (IdleImage.enabled(this@VinylWallpaper)) IdleImage.load(this@VinylWallpaper) else null
+            crop = IdleImage.crop(this@VinylWallpaper)
             if (visible) kick()
         }
         private val fill = Paint(Paint.ANTI_ALIAS_FLAG)
@@ -178,11 +180,10 @@ class VinylWallpaper : WallpaperService() {
                 idle?.let { img ->
                     val a = ((1f - playAmount) * 255).toInt()
                     if (a > 0) {
-                        val k = maxOf(w / img.width, h / img.height) // fill the screen, crop the overflow
-                        dst.set(0f, 0f, img.width * k, img.height * k)
-                        dst.offset((w - dst.width()) / 2, (h - dst.height()) / 2)
+                        IdleImage.place(img.width, img.height, w, h, crop, dst)
                         idlePaint.alpha = a
                         c.drawBitmap(img, null, dst, idlePaint)
+                        if (crop.dim > 0f) c.drawColor(Color.argb((a * crop.dim).toInt(), 0, 0, 0))
                     }
                 }
             } finally {
